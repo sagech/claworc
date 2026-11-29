@@ -84,7 +84,7 @@ func Start(ctx context.Context, host string, port int) error {
 	}
 
 	go func() {
-		log.Printf("internal proxy listening on %s", addr)
+		log.Printf("internal proxy listening on %s (upstream timeout %s)", addr, config.Cfg.InternalProxyUpstreamTimeout)
 		if err := proxyServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Printf("internal proxy stopped: %v", err)
 		}
@@ -290,7 +290,7 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client := &http.Client{Timeout: 300 * time.Second}
+	client := &http.Client{Timeout: config.Cfg.InternalProxyUpstreamTimeout}
 	resp, err := client.Do(upstreamReq)
 	if err != nil {
 		latencyMs := time.Since(start).Milliseconds()

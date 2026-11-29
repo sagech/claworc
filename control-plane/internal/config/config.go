@@ -37,6 +37,9 @@ type Settings struct {
 	// Internal proxy settings
 	InternalProxyPort int    `envconfig:"INTERNAL_PROXY_PORT" default:"40001"`
 	LLMResponseLog    string `envconfig:"LLM_RESPONSE_LOG" default:""`
+	// InternalProxyUpstreamTimeout bounds one proxied model call end to end,
+	// the streamed response body included.
+	InternalProxyUpstreamTimeout time.Duration `envconfig:"INTERNAL_PROXY_UPSTREAM_TIMEOUT" default:"300s"`
 
 	// SSH gateway settings. The gateway lets users `ssh <user>+<instance>@host`
 	// and be bridged onto the control plane's existing SSH connection to that

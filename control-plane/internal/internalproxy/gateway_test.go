@@ -9,11 +9,13 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"github.com/gluk-w/claworc/control-plane/internal/config"
 	"github.com/gluk-w/claworc/control-plane/internal/database"
 	"github.com/gluk-w/claworc/control-plane/internal/utils"
 )
@@ -679,6 +681,101 @@ func TestUpstreamError_502(t *testing.T) {
 	}
 	if log.ErrorMessage == "" {
 		t.Error("expected non-empty error_message in log")
+	}
+}
+
+// --- 9b. Upstream timeout — the setting bounds the whole exchange ---
+
+// setProxyUpstreamTimeout sets the relay's upstream timeout for one test and
+// restores the previous value when the test ends.
+func setProxyUpstreamTimeout(t *testing.T, d time.Duration) {
+	t.Helper()
+	prev := config.Cfg.InternalProxyUpstreamTimeout
+	config.Cfg.InternalProxyUpstreamTimeout = d
+	t.Cleanup(func() { config.Cfg.InternalProxyUpstreamTimeout = prev })
+}
+
+// stallThen writes body once the stall is over: after hold, or as soon as the
+// test ends, so the server can shut down without waiting.
+func stallThen(w http.ResponseWriter, hold time.Duration, release <-chan struct{}, body string) {
+	select {
+	case <-time.After(hold):
+	case <-release:
+	}
+	w.Write([]byte(body)) //nolint:errcheck
+}
+
+func TestUpstreamTimeout_BeforeHeaders(t *testing.T) {
+	const setting = 200 * time.Millisecond
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stallThen(w, 3*time.Second, release, "{}")
+	}))
+	defer upstream.Close()
+	defer close(release)
+
+	setupDB(t)
+	p := mustProvider(t, "prov", "openai-completions", upstream.URL)
+	token := mustVirtualKey(t, 1, p.ID)
+	mustProviderAPIKey(t, p.ID, "real-key")
+	setProxyUpstreamTimeout(t, setting)
+
+	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	start := time.Now()
+	handleProxy(rr, req)
+	elapsed := time.Since(start)
+
+	if rr.Code != http.StatusBadGateway {
+		t.Errorf("expected 502, got %d", rr.Code)
+	}
+	if elapsed < setting || elapsed > 2*time.Second {
+		t.Errorf("cut after %v, want about the %v setting", elapsed, setting)
+	}
+}
+
+func TestUpstreamTimeout_DuringBody(t *testing.T) {
+	const setting = 200 * time.Millisecond
+	first := "data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n"
+	late := "data: {\"choices\":[{\"delta\":{\"content\":\"late\"}}]}\n\n"
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(first)) //nolint:errcheck
+		w.(http.Flusher).Flush()
+		stallThen(w, 3*time.Second, release, late)
+	}))
+	defer upstream.Close()
+	defer close(release)
+
+	setupDB(t)
+	p := mustProvider(t, "prov", "openai-completions", upstream.URL)
+	token := mustVirtualKey(t, 1, p.ID)
+	mustProviderAPIKey(t, p.ID, "real-key")
+	setProxyUpstreamTimeout(t, setting)
+
+	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	start := time.Now()
+	handleProxy(rr, req)
+	elapsed := time.Since(start)
+
+	if rr.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", rr.Code)
+	}
+	if !strings.Contains(rr.Body.String(), "first") {
+		t.Error("chunk sent before the stall did not reach the caller")
+	}
+	if strings.Contains(rr.Body.String(), "late") {
+		t.Error("chunk sent after the limit reached the caller")
+	}
+	if elapsed < setting || elapsed > 2*time.Second {
+		t.Errorf("cut after %v, want about the %v setting", elapsed, setting)
 	}
 }
 
