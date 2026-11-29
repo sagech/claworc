@@ -72,4 +72,4 @@ forward connections back to `127.0.0.1:<port>` on the control plane.
 | `internal/internalproxy/composio_client.go` | Control-plane Composio REST client (wizard) |
 | `internal/internalproxy/connection_keys.go` | `CLAWORC_CONNECTION_SECRET` generation / resolution |
 | `internal/sshproxy/tunnel.go` | `InternalProxy` agent-listener tunnel |
-| `internal/config/config.go` | `InternalProxyPort` (`CLAWORC_INTERNAL_PROXY_PORT`, legacy `CLAWORC_LLM_GATEWAY_PORT`) |
+| `internal/config/config.go` | `InternalProxyPort` (`CLAWORC_INTERNAL_PROXY_PORT`, legacy `CLAWORC_LLM_GATEWAY_PORT`); `InternalProxyUpstreamTimeout` (`CLAWORC_INTERNAL_PROXY_UPSTREAM_TIMEOUT`, default `300s`, bounds one proxied model call end to end, streamed body included) |

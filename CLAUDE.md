@@ -85,6 +85,7 @@ Backend settings use `envconfig` with `CLAWORC_` env prefix (see `internal/confi
 - `CLAWORC_BACKUPS_PATH` - Directory for backup archives (default: empty, falls back to `<DATA_PATH>/backups`)
 - `CLAWORC_K8S_NAMESPACE` - Target namespace (default: `claworc`)
 - `CLAWORC_INTERNAL_PROXY_PORT` - Listen port for the internal proxy (default: `40001`). The former `CLAWORC_LLM_GATEWAY_PORT` still works as a deprecated fallback. See `docs/internal-proxy.md`.
+- `CLAWORC_INTERNAL_PROXY_UPSTREAM_TIMEOUT` - Whole-exchange limit for one proxied model call, streamed body included (default: `300s`). See `docs/internal-proxy.md`.
 - `CLAWORC_TERMINAL_HISTORY_LINES` - Scrollback buffer size in lines (default: `1000`, `0` to disable)
 - `CLAWORC_TERMINAL_RECORDING_DIR` - Directory for audit recordings (default: empty, disabled)
 - `CLAWORC_TERMINAL_SESSION_TIMEOUT` - Idle detached session timeout (default: `30m`)
